@@ -450,3 +450,91 @@ class GradientBoostingClassifierMulticlass:
                 predictions[:, k] += self.learning_rate * tree.predict(X)
 
         return np.argmax(self._softmax(predictions), axis=1)
+    
+
+class KMeans:
+    def __init__(self, K=5, max_iters = 100):
+        self.K = K
+        self.max_iters = max_iters
+
+    def _closest_centroid(self, sample, centroids):
+        best_dist = 1e10  
+        best_idx = -1     
+        
+        for idx, centroid in enumerate(centroids):
+            dist = np.sqrt(np.sum((sample - centroid)**2))   
+
+            if dist < best_dist:
+                best_dist = dist
+                best_idx = idx 
+
+        return best_idx
+
+    def _update_centroids(self, clusters, X):
+        centroids = np.zeros((self.K, X.shape[1]))
+
+        for idx, cluster in enumerate(clusters):
+            cluster_mean = np.mean(X[cluster], axis=0)
+            centroids[idx] = cluster_mean
+
+        return centroids
+
+    def _get_cluster_labels(self, clusters, X):
+        labels = np.empty(X.shape[0])
+        for idx, cluster in enumerate(clusters):
+            labels[cluster] = idx
+        return labels
+
+    def _create_clusters(self, X, centroids):
+        clusters = [[] for _ in range(self.K)]
+        for idx, sample in enumerate(X):
+            centroid_idx = self._closest_centroid(sample, centroids)
+            clusters[centroid_idx].append(idx)
+        return clusters
+
+    def fit(self, X):
+        n_samples, n_features = X.shape
+        idxs = np.random.choice(n_samples, self.K, replace=False)
+        self.centroids = X[idxs]
+
+        for _ in range(self.max_iters):
+            clusters = self._create_clusters(X, self.centroids)
+            new_centroids = self._update_centroids(clusters)
+            if np.allclose(new_centroids, self.centroids):
+                self.centroids = new_centroids
+                break
+        
+        self.labels = self._get_cluster_labels(clusters, X)
+
+    def predict(self, X):
+        labels = []
+
+        for sample in X:
+            idx = self._closest_centroid(sample, self.centroids)
+            labels.append(idx)
+
+        return np.array(labels)
+    
+
+class PCA:
+    def __init__(self, n_components):
+        self.n_components = n_components
+        self.components = None
+        self.mean = None
+
+    def fit(self, X):
+        self.mean = np.mean(X, axis=0)
+        X_centered = X - self.mean
+        cov = np.cov(X_centered.T)
+        eigenvalues, eigenvectors = np.linalg.eig(cov)
+        idxs = np.argsort(eigenvalues)[::-1]
+        eigenvectors = eigenvectors[:, idxs]
+        self.components = eigenvectors[:, :self.n_components]
+
+    def transform(self, X):
+        X = X - self.mean
+        return np.dot(X, self.components)
+
+
+
+
